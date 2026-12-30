@@ -12,26 +12,22 @@ const { d1, r2 } = hostingConfig;
 // macOS Seatbelt blocks FSEvents, so Codex previews need polling for HMR.
 const isCodexSeatbeltSandbox = process.env.CODEX_SANDBOX === 'seatbelt';
 
-const localBindingConfig = {
-  main: 'vinext/server/app-router-entry',
-  compatibility_flags: ['nodejs_compat'],
-  d1_databases: d1
-    ? [
-        {
-          binding: d1,
-          database_name: 'site-creator-d1',
-          database_id: SITE_CREATOR_PLACEHOLDER_DATABASE_ID,
-        },
-      ]
-    : [],
-  r2_buckets: r2
-    ? [
-        {
-          binding: r2,
-          bucket_name: 'site-creator-r2',
-        },
-      ]
-    : [],
+const localBindings = {
+  ...(d1 ? {
+    [d1]: {
+      type: 'd1' as const,
+      name: 'site-creator-d1',
+      id: SITE_CREATOR_PLACEHOLDER_DATABASE_ID,
+      dev: { remote: false },
+    },
+  } : {}),
+  ...(r2 ? {
+    [r2]: {
+      type: 'r2' as const,
+      name: 'site-creator-r2',
+      dev: { remote: false },
+    },
+  } : {}),
 };
 
 export default defineConfig(async () => {
@@ -54,7 +50,16 @@ export default defineConfig(async () => {
       sites(),
       cloudflare({
         viteEnvironment: { name: 'rsc', childEnvironments: ['ssr'] },
-        config: localBindingConfig,
+        remoteBindings: false,
+        config: (loaded) => ({
+          ...loaded,
+          worker: {
+            ...loaded.worker,
+            entrypoint: 'vinext/server/app-router-entry',
+            compatibilityFlags: [...new Set([...(loaded.worker.compatibilityFlags ?? []), 'nodejs_compat'])],
+            env: { ...loaded.worker.env, ...localBindings },
+          },
+        }),
       }),
     ],
   };
